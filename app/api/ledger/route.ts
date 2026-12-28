@@ -96,7 +96,10 @@ export async function POST(req: NextRequest) {
       major_count: clampInt(body.majorCount, 0, 999),
       minor_count: clampInt(body.minorCount, 0, 999),
       sha256_receipt: sha,
-      engine: body.engine === 'BEDROCK_ACTIVE' ? 'BEDROCK_ACTIVE' : 'DETERMINISTIC_ONLY',
+      engine:
+        body.engine === 'BEDROCK_ACTIVE' || body.engine === 'FALLBACK_AI_ACTIVE'
+          ? body.engine
+          : 'DETERMINISTIC_ONLY',
     };
 
     const res = await fetch(`${cfg.url}/rest/audit_ledger`, {

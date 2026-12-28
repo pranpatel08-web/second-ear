@@ -9,7 +9,7 @@ with a tamper-evident SHA-256 receipt.
 
 | | |
 |---|---|
-| **Live app (AWS Amplify Gen 3)** | _added after first deploy — see `docs/SUBMISSION_CHECKLIST.md`_ |
+| **Live app (AWS Amplify Gen 3, preview)** | https://preview-kgen--second-ear.amplify.app |
 | **Demo video (< 3 min)** | _added before submission_ |
 | **Builder Center article** | _added before submission_ |
 | **Repository** | https://github.com/pranpatel08-web/second-ear |
@@ -130,8 +130,37 @@ aws amplifygen3 app edit --git . --git-branch main             # optional: auto-
 ```
 
 `deploy` applies `migrations/` to the environment's backend on first run (creates the
-`audit_ledger` table). If a backend is not wanted, delete the `"backend"` block from
-`amplify.jsonc` — the app then runs website-only and the ledger panel simply stays hidden.
+`audit_ledger` and `ai_rate_limit` tables). If a backend is not wanted, delete the `"backend"`
+block from `amplify.jsonc` — the app then runs website-only and the ledger panel simply stays
+hidden.
+
+## Guardrails for the public demo URL
+
+The deployed URL is open to anyone (judges, community voters, bots), so the Bedrock path is fenced:
+
+1. **Per-visitor rate limit** — at most **5 AI-backed audits per visitor per hour**
+   (`lib/qa/rateLimit.ts` + `ai_rate_limit` table). Only a salted SHA-256 hash of the client IP is
+   stored, never the address or any transcript text. Past the limit the request still gets the full
+   deterministic score and receipt — just not the LLM pass.
+2. **Hard output cap** — every Bedrock call sets `maxOutputTokens: 800` (`MAX_OUTPUT_TOKENS`).
+3. **Input limits** — each transcript side is trimmed to 2,000 characters, the whole transcript to
+   12,000 characters (server rejects longer with HTTP 400; the textarea and fields enforce the same
+   limits client-side).
+4. **On-demand only** — calls go to the `us.amazon.nova-lite-v1:0` system-defined inference
+   profile (on-demand); nothing is provisioned, so nothing bills while idle.
+
+While a brand-new AWS account is still under Bedrock verification (quota reads 0 and calls return
+`ThrottlingException: Too many tokens per day`), an optional **OpenAI-compatible fallback** can be
+switched on with env vars — Bedrock stays primary and the fallback is tried only when Bedrock fails:
+
+```env
+AI_FALLBACK_BASE_URL=https://api.groq.com/openai/v1        # or any OpenAI-compatible endpoint
+AI_FALLBACK_API_KEY=...
+AI_FALLBACK_MODEL=llama-3.3-70b-versatile                  # e.g. a Gemini or Groq model
+```
+
+Remove the variables to switch the fallback off again. The response `meta.aiEngineStatus` reports
+`BEDROCK_ACTIVE`, `FALLBACK_AI_ACTIVE` or `DETERMINISTIC_ONLY`.
 
 ## Repository layout
 
@@ -150,9 +179,11 @@ lib/qa/
   receipt.ts               — canonical receipt payload shared by server and browser
   presets.ts               — 4 synthetic EN↔ES encounters
   parseTranscript.ts       — plain-text (EN:/ES: blocks) + JSON transcript parser / serializer
+  rateLimit.ts             — per-visitor AI rate limit (salted IP hash, Amplify backend)
   types.ts                 — shared types
 migrations/
   20261229000000_create_audit_ledger.sql
+  20261229120000_create_ai_rate_limit.sql
 scripts/
   verify-engine.ts         — npm run verify
   e2e-local.ts             — npm run verify:e2e

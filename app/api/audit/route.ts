@@ -4,11 +4,14 @@ import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { buildScoredQaReport } from '@/lib/qa/engine';
 import { MEDICAL_QA_RUBRIC, type ErrorCategory } from '@/lib/qa/rubric';
+import { AI_HOURLY_LIMIT, reserveAiSlot } from '@/lib/qa/rateLimit';
 import type { AiEngineStatus, DialogueTurn, QaFinding } from '@/lib/qa/types';
 
 const DEFAULT_MODEL_ID = 'us.amazon.nova-lite-v1:0';
 const MAX_TURNS = 60;
-const MAX_TEXT_LENGTH = 4000;
+const MAX_TEXT_LENGTH = 2000; // per turn, per side
+const MAX_TOTAL_CHARS = 12000; // whole transcript
+const MAX_OUTPUT_TOKENS = 800; // hard cap on every Bedrock response
 
 const ALLOWED_CATEGORIES = new Set<ErrorCategory>(
   Object.keys(MEDICAL_QA_RUBRIC) as ErrorCategory[],
@@ -87,11 +90,86 @@ Rules:
 Return {"semanticFindings": []} when the interpretation is accurate.`;
 }
 
-async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<{
+type SemanticResult = {
   findings: QaFinding[];
   aiUsed: boolean;
   fallbackReason?: string;
-}> {
+};
+
+/** Turn payload sent to the model (only transcript fields — nothing else). */
+function buildSemanticUserPrompt(turns: DialogueTurn[]): string {
+  const userPayload = JSON.stringify(
+    turns.map((t) => ({
+      turnIndex: t.turnIndex,
+      timestamp: t.timestamp,
+      speakerRole: t.speakerRole,
+      sourceText: t.sourceText,
+      interpretedText: t.interpretedText,
+    })),
+  );
+  return `Audit these bilingual clinical dialogue turns and return JSON:\n${userPayload}`;
+}
+
+/** Parses the model's JSON answer and keeps only rubric-valid findings on real turns. */
+function validateSemanticFindings(rawText: string, turns: DialogueTurn[]): QaFinding[] | null {
+  const cleanedJson = (rawText || '')
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '');
+
+  let parsed: {
+    semanticFindings?: Array<{
+      turnIndex?: unknown;
+      category?: unknown;
+      detectedEvidence?: unknown;
+      coachingNote?: unknown;
+    }>;
+  };
+  try {
+    parsed = JSON.parse(cleanedJson);
+  } catch {
+    return null;
+  }
+
+  const validatedFindings: QaFinding[] = [];
+  const seenIds = new Set<string>();
+
+  for (const item of parsed.semanticFindings ?? []) {
+    const category = String(item.category ?? '') as ErrorCategory;
+    if (!ALLOWED_CATEGORIES.has(category)) continue;
+
+    const turnIndex = Number(item.turnIndex);
+    const matchedTurn = turns.find((t) => t.turnIndex === turnIndex);
+    if (!matchedTurn) continue;
+
+    const findingId = `SEM-${matchedTurn.turnIndex}-${category}`;
+    if (seenIds.has(findingId)) continue;
+    seenIds.add(findingId);
+
+    const rule = MEDICAL_QA_RUBRIC[category];
+    validatedFindings.push({
+      findingId,
+      turnIndex: matchedTurn.turnIndex,
+      timestamp: matchedTurn.timestamp,
+      category: rule.category,
+      severity: rule.severity,
+      pointDeduction: rule.pointDeduction,
+      sourceQuote: matchedTurn.sourceText,
+      interpretedQuote: matchedTurn.interpretedText,
+      detectedEvidence:
+        cleanText(item.detectedEvidence, 500) || 'Semantic clinical shift detected.',
+      coachingNote:
+        cleanText(item.coachingNote, 500) ||
+        'Preserve exact clinical register and meaning without paraphrasing.',
+      detectionSource: 'SEMANTIC_ALIGNER',
+    });
+  }
+
+  return validatedFindings;
+}
+
+async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<SemanticResult> {
   const region = resolveBedrockRegion();
   if (!region) {
     return {
@@ -109,43 +187,18 @@ async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<{
     });
     const model = bedrock(resolveModelId());
 
-    const userPayload = JSON.stringify(
-      turns.map((t) => ({
-        turnIndex: t.turnIndex,
-        timestamp: t.timestamp,
-        speakerRole: t.speakerRole,
-        sourceText: t.sourceText,
-        interpretedText: t.interpretedText,
-      })),
-    );
-
     const { text } = await generateText({
       model,
       instructions: buildSystemPrompt(),
-      prompt: `Audit these bilingual clinical dialogue turns and return JSON:\n${userPayload}`,
+      prompt: buildSemanticUserPrompt(turns),
       temperature: 0,
-      maxOutputTokens: 1500,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
       maxRetries: 0,
       timeout: 25000,
     });
 
-    const rawText = (text || '{}').trim();
-    const cleanedJson = rawText
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/\s*```$/i, '');
-
-    let parsed: {
-      semanticFindings?: Array<{
-        turnIndex?: unknown;
-        category?: unknown;
-        detectedEvidence?: unknown;
-        coachingNote?: unknown;
-      }>;
-    };
-    try {
-      parsed = JSON.parse(cleanedJson);
-    } catch {
+    const findings = validateSemanticFindings(text, turns);
+    if (findings === null) {
       return {
         findings: [],
         aiUsed: false,
@@ -153,41 +206,7 @@ async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<{
       };
     }
 
-    const validatedFindings: QaFinding[] = [];
-    const seenIds = new Set<string>();
-
-    for (const item of parsed.semanticFindings ?? []) {
-      const category = String(item.category ?? '') as ErrorCategory;
-      if (!ALLOWED_CATEGORIES.has(category)) continue;
-
-      const turnIndex = Number(item.turnIndex);
-      const matchedTurn = turns.find((t) => t.turnIndex === turnIndex);
-      if (!matchedTurn) continue;
-
-      const findingId = `SEM-${matchedTurn.turnIndex}-${category}`;
-      if (seenIds.has(findingId)) continue;
-      seenIds.add(findingId);
-
-      const rule = MEDICAL_QA_RUBRIC[category];
-      validatedFindings.push({
-        findingId,
-        turnIndex: matchedTurn.turnIndex,
-        timestamp: matchedTurn.timestamp,
-        category: rule.category,
-        severity: rule.severity,
-        pointDeduction: rule.pointDeduction,
-        sourceQuote: matchedTurn.sourceText,
-        interpretedQuote: matchedTurn.interpretedText,
-        detectedEvidence:
-          cleanText(item.detectedEvidence, 500) || 'Semantic clinical shift detected.',
-        coachingNote:
-          cleanText(item.coachingNote, 500) ||
-          'Preserve exact clinical register and meaning without paraphrasing.',
-        detectionSource: 'SEMANTIC_ALIGNER',
-      });
-    }
-
-    return { findings: validatedFindings, aiUsed: true };
+    return { findings, aiUsed: true };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Unknown Bedrock error';
@@ -195,6 +214,80 @@ async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<{
       findings: [],
       aiUsed: false,
       fallbackReason: `Bedrock semantic check unavailable (${message.slice(0, 180)}) — deterministic guardrails only.`,
+    };
+  }
+}
+
+/**
+ * TEMPORARY fallback for the Bedrock path: any OpenAI-compatible
+ * chat-completions endpoint configured through env vars
+ * (AI_FALLBACK_BASE_URL / AI_FALLBACK_API_KEY / AI_FALLBACK_MODEL) is tried only
+ * when Bedrock is unavailable. Bedrock stays the primary engine; remove the
+ * env vars to switch it off.
+ */
+function fallbackConfig(): { baseUrl: string; apiKey: string; model: string } | null {
+  const baseUrl = process.env.AI_FALLBACK_BASE_URL;
+  const apiKey = process.env.AI_FALLBACK_API_KEY;
+  const model = process.env.AI_FALLBACK_MODEL;
+  if (!baseUrl || !apiKey || !model) return null;
+  return { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey, model };
+}
+
+async function runFallbackSemanticCheck(turns: DialogueTurn[]): Promise<SemanticResult> {
+  const cfg = fallbackConfig();
+  if (!cfg) {
+    return { findings: [], aiUsed: false };
+  }
+
+  try {
+    const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cfg.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0,
+        max_tokens: MAX_OUTPUT_TOKENS,
+        messages: [
+          { role: 'system', content: buildSystemPrompt() },
+          { role: 'user', content: buildSemanticUserPrompt(turns) },
+        ],
+      }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(25000),
+    });
+
+    if (!res.ok) {
+      return {
+        findings: [],
+        aiUsed: false,
+        fallbackReason: `Fallback AI provider answered HTTP ${res.status} — deterministic guardrails only.`,
+      };
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const text = data.choices?.[0]?.message?.content ?? '';
+
+    const findings = validateSemanticFindings(text, turns);
+    if (findings === null) {
+      return {
+        findings: [],
+        aiUsed: false,
+        fallbackReason: 'Fallback AI provider returned a response that was not valid JSON — deterministic guardrails only.',
+      };
+    }
+
+    return { findings, aiUsed: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    return {
+      findings: [],
+      aiUsed: false,
+      fallbackReason: `Fallback AI provider unavailable (${message.slice(0, 160)}) — deterministic guardrails only.`,
     };
   }
 }
@@ -224,6 +317,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const totalChars = turns.reduce(
+      (sum, t) => sum + t.sourceText.length + t.interpretedText.length,
+      0,
+    );
+    if (totalChars > MAX_TOTAL_CHARS) {
+      return NextResponse.json(
+        {
+          error: `Transcript is too long (${totalChars} characters). Maximum is ${MAX_TOTAL_CHARS} characters across all turns.`,
+        },
+        { status: 400 },
+      );
+    }
+
     const encounterId =
       cleanText(body.encounterId, 64) || `ENC-${Date.now().toString(36).toUpperCase()}`;
     const interpreterLabel =
@@ -234,14 +340,30 @@ export async function POST(req: NextRequest) {
     let semanticFindings: QaFinding[] = [];
     let aiEngineStatus: AiEngineStatus = 'DETERMINISTIC_ONLY';
     let aiFallbackNote: string | undefined;
+    let modelIdUsed = resolveModelId();
 
     if (enableSemanticAi) {
-      const aiResult = await runBedrockSemanticCheck(turns);
-      semanticFindings = aiResult.findings;
-      if (aiResult.aiUsed) {
-        aiEngineStatus = 'BEDROCK_ACTIVE';
+      // Guardrail: max 5 AI-backed audits per visitor per hour (public demo URL).
+      const slot = await reserveAiSlot(req);
+      if (slot === 'limited') {
+        aiFallbackNote = `AI check limit reached (${AI_HOURLY_LIMIT} per hour per visitor) — deterministic guardrails still applied.`;
       } else {
-        aiFallbackNote = aiResult.fallbackReason;
+        let aiResult = await runBedrockSemanticCheck(turns);
+        if (aiResult.aiUsed) {
+          aiEngineStatus = 'BEDROCK_ACTIVE';
+        } else if (fallbackConfig()) {
+          const fallbackResult = await runFallbackSemanticCheck(turns);
+          if (fallbackResult.aiUsed) {
+            aiResult = fallbackResult;
+            aiEngineStatus = 'FALLBACK_AI_ACTIVE';
+            modelIdUsed = process.env.AI_FALLBACK_MODEL ?? modelIdUsed;
+          } else {
+            aiFallbackNote = `${aiResult.fallbackReason ?? 'Bedrock unavailable.'} ${fallbackResult.fallbackReason ?? ''}`.trim();
+          }
+        } else {
+          aiFallbackNote = aiResult.fallbackReason;
+        }
+        semanticFindings = aiResult.findings;
       }
     } else {
       aiFallbackNote = 'Semantic AI check disabled for this request.';
@@ -261,7 +383,7 @@ export async function POST(req: NextRequest) {
       turns,
       meta: {
         aiEngineStatus,
-        modelId: resolveModelId(),
+        modelId: modelIdUsed,
         aiFallbackNote,
         zeroPhiRetention: true,
         elapsedMs: Date.now() - startedAt,

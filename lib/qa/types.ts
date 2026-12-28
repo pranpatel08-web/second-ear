@@ -46,7 +46,10 @@ export interface EncounterQaReport {
   sha256Receipt: string;
 }
 
-export type AiEngineStatus = 'BEDROCK_ACTIVE' | 'DETERMINISTIC_ONLY';
+export type AiEngineStatus =
+  | 'BEDROCK_ACTIVE'
+  | 'FALLBACK_AI_ACTIVE'
+  | 'DETERMINISTIC_ONLY';
 
 export interface AuditMeta {
   aiEngineStatus: AiEngineStatus;

@@ -357,6 +357,16 @@ export default function SecondEarWorkbench() {
     setCustomError(null);
     try {
       const parsed = parseTranscriptText(customText);
+      const totalChars = parsed.reduce(
+        (sum, t) => sum + t.sourceText.length + t.interpretedText.length,
+        0,
+      );
+      if (totalChars > 12000) {
+        setCustomError(
+          `Transcript is too long (${totalChars} characters). Maximum is 12,000 characters across all turns.`,
+        );
+        return;
+      }
       setSelectedPresetId('');
       setTurns(parsed);
       void runAudit({
@@ -402,6 +412,7 @@ export default function SecondEarWorkbench() {
   };
 
   const engineActive = auditResult?.meta.aiEngineStatus === 'BEDROCK_ACTIVE';
+  const fallbackActive = auditResult?.meta.aiEngineStatus === 'FALLBACK_AI_ACTIVE';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -435,7 +446,9 @@ export default function SecondEarWorkbench() {
               <span className="rounded-full bg-slate-100 px-3 py-1 font-mono text-[11px] text-slate-700">
                 {engineActive
                   ? `Hybrid: rules + Bedrock (${auditResult.meta.modelId})`
-                  : 'Deterministic rule engine'}
+                  : fallbackActive
+                    ? `Hybrid: rules + fallback AI (${auditResult.meta.modelId})`
+                    : 'Deterministic rule engine'}
               </span>
             )}
           </div>
@@ -545,6 +558,7 @@ export default function SecondEarWorkbench() {
                   <input
                     id="custom-encounter-id"
                     type="text"
+                    maxLength={64}
                     value={encounterId}
                     onChange={(e) => setEncounterId(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
@@ -557,6 +571,7 @@ export default function SecondEarWorkbench() {
                   <input
                     id="custom-specialty"
                     type="text"
+                    maxLength={64}
                     value={specialty}
                     onChange={(e) => setSpecialty(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
@@ -569,6 +584,7 @@ export default function SecondEarWorkbench() {
                   <input
                     id="custom-interpreter"
                     type="text"
+                    maxLength={64}
                     value={interpreterLabel}
                     onChange={(e) => setInterpreterLabel(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
@@ -583,6 +599,7 @@ export default function SecondEarWorkbench() {
               <textarea
                 id="custom-transcript"
                 rows={10}
+                maxLength={12000}
                 value={customText}
                 onChange={(e) => setCustomText(e.target.value)}
                 spellCheck={false}

@@ -45,11 +45,16 @@ async function main() {
 
   // bad input → 400
   const bad = await fetch(`${BASE}/api/audit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turns: [] }) });
+  if (bad.status !== 400) failed++;
   console.log(`${bad.status === 400 ? 'PASS' : 'FAIL'} empty turns → ${bad.status}`);
 
+  // ledger: local (no backend) expects configured=false; live (EXPECT_LEDGER=true) expects configured=true
   const ledger = await fetch(`${BASE}/api/ledger`);
   const lj = await ledger.json();
-  console.log(`${lj.configured === false ? 'PASS' : 'FAIL'} ledger configured=${lj.configured}`);
+  const exp = process.env.EXPECT_LEDGER;
+  const ledgerOk = exp ? lj.configured === (exp === 'true') : true;
+  if (!ledgerOk) failed++;
+  console.log(`${ledgerOk ? 'PASS' : 'FAIL'} ledger configured=${lj.configured} entries=${Array.isArray(lj.entries) ? lj.entries.length : '?'}`);
 
   console.log(failed === 0 ? '\nE2E OK' : `\nE2E FAILED (${failed})`);
   process.exit(failed === 0 ? 0 : 1);
