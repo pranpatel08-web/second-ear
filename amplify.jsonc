@@ -1,0 +1,12 @@
+{
+  // Second Ear — AWS Amplify Gen 3 app config (https://docs.aws.amazon.com/amplify/)
+  // Deploy with:  aws amplifygen3 deploy        (preview)
+  //               aws amplifygen3 deploy -e production
+  "name": "second-ear",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {}
+}
