@@ -9,7 +9,8 @@ with a tamper-evident SHA-256 receipt.
 
 | | |
 |---|---|
-| **Live app (AWS Amplify Gen 3, preview)** | https://preview-kgen--second-ear.amplify.app |
+| **Live app (AWS Amplify Gen 3, production)** | https://second-ear.amplify.app |
+| Preview environment | https://preview-kgen--second-ear.amplify.app |
 | **Demo video (< 3 min)** | _added before submission_ |
 | **Builder Center article** | _added before submission_ |
 | **Repository** | https://github.com/pranpatel08-web/second-ear |
