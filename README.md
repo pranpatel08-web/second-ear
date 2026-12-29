@@ -138,7 +138,7 @@ hidden.
 
 The deployed URL is open to anyone (judges, community voters, bots), so the Bedrock path is fenced:
 
-1. **Per-visitor rate limit** — at most **5 AI-backed audits per visitor per hour**
+1. **Per-visitor rate limit** — at most **10 AI-backed audits per visitor per hour**
    (`lib/qa/rateLimit.ts` + `ai_rate_limit` table). Only a salted SHA-256 hash of the client IP is
    stored, never the address or any transcript text. Past the limit the request still gets the full
    deterministic score and receipt — just not the LLM pass.

@@ -14,7 +14,7 @@ import type { NextRequest } from 'next/server';
  * stays usable.
  */
 
-export const AI_HOURLY_LIMIT = 5;
+export const AI_HOURLY_LIMIT = 10;
 
 function backend(): { url: string; key: string } | null {
   const url = process.env.AMPLIFY_BACKEND_URL;
