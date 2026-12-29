@@ -3,6 +3,11 @@
 Record 1080p, browser at ~1440 px wide, dark UI visible. Record the live AWS Amplify URL.
 Keep the live call/demo on screen from the first seconds.
 
+**Engine state (29 Dec):** Bedrock is still quota-blocked on the AWS account (under verification), so
+the live app currently shows the pill `Hybrid: rules + fallback AI (…)`. If verification completes
+before recording, the pill reads `Hybrid: rules + Bedrock (us.amazon.nova-lite-v1:0)` again.
+Check the pill on the live URL the day you record, and say only what the screen shows.
+
 ---
 
 ## [0:00 – 0:20] Problem + title (screen: the live app, preset ENC-PED-001 already scored)
@@ -73,7 +78,7 @@ Show the architecture slide (or the page header pills).
 ### Recording checklist
 
 - [ ] Start on the live URL with preset 1 already scored (judges see it working in the first seconds).
-- [ ] Show the "Hybrid: rules + Bedrock (us.amazon.nova-lite-v1:0)" pill — proves Bedrock is live, not just promised.
+- [ ] Show the AI-engine pill in the results header — it reads "Hybrid: rules + Bedrock (us.amazon.nova-lite-v1:0)" when Bedrock runs, or "Hybrid: rules + fallback AI (…)" while Bedrock is quota-blocked. Say only what the screen shows.
 - [ ] Verify integrity → VERIFIED; Simulate tamper → FAIL INTEGRITY.
 - [ ] Click through all four presets (scores: 45, 60, 100, 100).
 - [ ] Custom transcript run (score 65/100 with 10 mg → 40 mg example).

@@ -17,7 +17,9 @@ no model) normalizes numeric tokens across both languages — `15 mg` and `15 mi
 the same token, `2 tablets` and `2 tabletas` become the same token — and flags anything missing
 or altered: dosages, day counts, dosing frequencies, critical allergy terms. Second, an
 **Amazon Bedrock** layer (Amazon Nova Lite, temperature 0) reads each turn for the things regexes
-cannot see: clinical term distortions, negation reversals, interpreter role-boundary drift.
+cannot see: clinical term distortions, negation reversals, interpreter role-boundary drift. (If
+Bedrock is temporarily unavailable, the app falls back to a secondary model and the report header
+names the engine that answered.)
 Third, both layers score against one weighted **NCIHC-aligned rubric** (CRITICAL −35/−40,
 MAJOR −15/−20, MINOR −5) to produce a 0–100 score, a pass status, and a per-turn quote with a
 coaching note.
@@ -110,4 +112,4 @@ call site matches the skill's recommended pattern — `@ai-sdk/amazon-bedrock` w
 A summary report is not a finding. Second Ear returns the quote, the point deduction, the
 standard it violates and a coaching line — and a receipt anyone can re-verify.
 
-**Try it:** _live app URL_ · **Repo:** https://github.com/pranpatel08-web/second-ear · **Demo:** _video URL_
+**Try it:** https://second-ear.amplify.app · **Repo:** https://github.com/pranpatel08-web/second-ear · **Demo:** _video URL_
