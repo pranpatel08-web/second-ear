@@ -15,7 +15,7 @@ Gate 3 week of 8 Feb → 10 winners, two per category; winners week of 22 Feb).
 | 5 | **Demo video** — under 3 minutes showing the app in action | Script ready: `docs/DEMO_VIDEO_SCRIPT.md` | You record after deploy |
 | 6 | **Article** — 500+ words: build overview; why it matters; an "aha" moment; a tip/community resource that helped; what you learned / would do differently; what it costs to run | Draft ready: `docs/ARTICLE.md` (~900 words, all six sections) → publish on Builder Center from your account | You publish (I can tighten on request) |
 | 7 | **Category tag** — one category tag on your project in Builder Center | Set **`#social-good`** on the Builder Center project | You (in Builder Center) |
-| 8 | **Original work** — app not published before | New project, first published for this hackathon; MIT license | — |
+| 8 | **Original work** — app not published before | New project, first published for this hackathon; AGPL-3.0 license | — |
 
 ## Judging criteria (25% each)
 

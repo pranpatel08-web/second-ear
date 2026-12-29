@@ -15,7 +15,7 @@ with a tamper-evident SHA-256 receipt.
 | **Builder Center article** | _added before submission_ |
 | **Repository** | https://github.com/pranpatel08-web/second-ear |
 | **Stack** | Next.js 16 (App Router) · AWS Amplify Gen 3 (`amplify.jsonc`) · Amazon Bedrock (Nova Lite) · Amplify Gen 3 backend (managed Postgres) audit ledger |
-| **License** | MIT (`LICENSE`) |
+| **License** | AGPL-3.0 (`LICENSE`) |
 
 ---
 
@@ -217,4 +217,9 @@ thousand audits cost cents. See `docs/ARTICLE.md` → "What it costs to run".
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+**GNU Affero General Public License v3.0 (AGPL-3.0)** — see [`LICENSE`](LICENSE).
+Copyright © 2026 Pranay Patel / Aegis Crest Technologies LLC.
+
+You may use, modify and self-host Second Ear. If you run a modified version as a network service,
+the AGPL requires you to publish its source under the same licence. Commercial licensing (for use
+without that source-sharing obligation) is available from the copyright holder.
