@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateText } from 'ai';
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
-import { buildScoredQaReport } from '@/lib/qa/engine';
+import { buildScoredQaReport, runDeterministicTurnChecks } from '@/lib/qa/engine';
 import { MEDICAL_QA_RUBRIC, type ErrorCategory } from '@/lib/qa/rubric';
 import { AI_HOURLY_LIMIT, reserveAiSlot } from '@/lib/qa/rateLimit';
 import type { AiEngineStatus, DialogueTurn, QaFinding } from '@/lib/qa/types';
@@ -97,7 +97,10 @@ type SemanticResult = {
 };
 
 /** Turn payload sent to the model (only transcript fields — nothing else). */
-function buildSemanticUserPrompt(turns: DialogueTurn[]): string {
+function buildSemanticUserPrompt(
+  turns: DialogueTurn[],
+  deterministicFindings: QaFinding[] = [],
+): string {
   const userPayload = JSON.stringify(
     turns.map((t) => ({
       turnIndex: t.turnIndex,
@@ -107,7 +110,12 @@ function buildSemanticUserPrompt(turns: DialogueTurn[]): string {
       interpretedText: t.interpretedText,
     })),
   );
-  return `Audit these bilingual clinical dialogue turns and return JSON:\n${userPayload}`;
+  const alreadyFlagged = deterministicFindings.length
+    ? `\n\nDeterministic rule engine already flagged these errors. Do NOT report the same underlying problem again under a different category (for example, do not re-label an omitted allergy as a term distortion) — only report additional, distinct errors:\n${deterministicFindings
+        .map((f) => `- turn ${f.turnIndex}: ${f.category}`)
+        .join('\n')}`
+    : '';
+  return `Audit these bilingual clinical dialogue turns and return JSON:\n${userPayload}${alreadyFlagged}`;
 }
 
 /** Parses the model's JSON answer and keeps only rubric-valid findings on real turns. */
@@ -169,7 +177,22 @@ function validateSemanticFindings(rawText: string, turns: DialogueTurn[]): QaFin
   return validatedFindings;
 }
 
-async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<SemanticResult> {
+/**
+ * A minor phrasing-drift finding on a turn the deterministic engine already flagged is
+ * subsumed by that finding (it would just penalise the same turn twice).
+ */
+function dropRedundantSemantic(findings: QaFinding[], deterministic: QaFinding[]): QaFinding[] {
+  return findings.filter(
+    (f) =>
+      f.category !== 'MINOR_OMISSION_OR_ADDITION' ||
+      !deterministic.some((d) => d.turnIndex === f.turnIndex),
+  );
+}
+
+async function runBedrockSemanticCheck(
+  turns: DialogueTurn[],
+  deterministicFindings: QaFinding[] = [],
+): Promise<SemanticResult> {
   const region = resolveBedrockRegion();
   if (!region) {
     return {
@@ -190,7 +213,7 @@ async function runBedrockSemanticCheck(turns: DialogueTurn[]): Promise<SemanticR
     const { text } = await generateText({
       model,
       instructions: buildSystemPrompt(),
-      prompt: buildSemanticUserPrompt(turns),
+      prompt: buildSemanticUserPrompt(turns, deterministicFindings),
       temperature: 0,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       maxRetries: 0,
@@ -233,7 +256,10 @@ function fallbackConfig(): { baseUrl: string; apiKey: string; model: string } | 
   return { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey, model };
 }
 
-async function runFallbackSemanticCheck(turns: DialogueTurn[]): Promise<SemanticResult> {
+async function runFallbackSemanticCheck(
+  turns: DialogueTurn[],
+  deterministicFindings: QaFinding[] = [],
+): Promise<SemanticResult> {
   const cfg = fallbackConfig();
   if (!cfg) {
     return { findings: [], aiUsed: false };
@@ -252,7 +278,7 @@ async function runFallbackSemanticCheck(turns: DialogueTurn[]): Promise<Semantic
         max_tokens: MAX_OUTPUT_TOKENS,
         messages: [
           { role: 'system', content: buildSystemPrompt() },
-          { role: 'user', content: buildSemanticUserPrompt(turns) },
+          { role: 'user', content: buildSemanticUserPrompt(turns, deterministicFindings) },
         ],
       }),
       cache: 'no-store',
@@ -343,16 +369,18 @@ export async function POST(req: NextRequest) {
     let modelIdUsed = resolveModelId();
 
     if (enableSemanticAi) {
+      // Deterministic findings are passed to the model so it does not re-label the same error.
+      const deterministicFlags = turns.flatMap((t) => runDeterministicTurnChecks(t));
       // Guardrail: max 5 AI-backed audits per visitor per hour (public demo URL).
       const slot = await reserveAiSlot(req);
       if (slot === 'limited') {
         aiFallbackNote = `AI check limit reached (${AI_HOURLY_LIMIT} per hour per visitor) — deterministic guardrails still applied.`;
       } else {
-        let aiResult = await runBedrockSemanticCheck(turns);
+        let aiResult = await runBedrockSemanticCheck(turns, deterministicFlags);
         if (aiResult.aiUsed) {
           aiEngineStatus = 'BEDROCK_ACTIVE';
         } else if (fallbackConfig()) {
-          const fallbackResult = await runFallbackSemanticCheck(turns);
+          const fallbackResult = await runFallbackSemanticCheck(turns, deterministicFlags);
           if (fallbackResult.aiUsed) {
             aiResult = fallbackResult;
             aiEngineStatus = 'FALLBACK_AI_ACTIVE';
@@ -363,7 +391,7 @@ export async function POST(req: NextRequest) {
         } else {
           aiFallbackNote = aiResult.fallbackReason;
         }
-        semanticFindings = aiResult.findings;
+        semanticFindings = dropRedundantSemantic(aiResult.findings, deterministicFlags);
       }
     } else {
       aiFallbackNote = 'Semantic AI check disabled for this request.';
