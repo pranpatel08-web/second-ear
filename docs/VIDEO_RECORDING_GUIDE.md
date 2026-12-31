@@ -10,7 +10,22 @@ and cut them.
 |---|---|---|
 | Record the screen | **OBS Studio** (free, Windows) — or the built-in **Xbox Game Bar (Win + G)**, or **Loom** | OBS is the reliable one: 1080p screen + microphone. Set: Display Capture, 1920×1080, 30 fps, microphone on. Do a 10-second test and listen back. |
 | Edit + captions | **CapCut** (free desktop app) | Cuts, voice track, auto-captions, title card, 1080p export. |
-| AI video generators (Higgsfield, Sora, Runway…) | **Don't use them for this video** | The judges score the real app. AI-generated "doctor" footage makes a screen demo look faked. No prompts needed. |
+| AI video generators (Higgsfield, Sora, Runway…, Muse Video) | **Don't use them for this video** | The judges score the real app. AI-generated "doctor" footage makes a screen demo look faked. No prompts needed. |
+
+### The simplest path (no install, no editing)
+
+1. Open Chrome → https://second-ear.amplify.app → wait for the 45 score.
+2. Press **Win + G** (Xbox Game Bar, built into Windows 10) → switch the **microphone on** →
+   click the record dot (Win + Alt + R also starts/stops).
+3. Walk the demo once, reading the script lines as you go.
+4. Stop → the file is in `Videos\Captures` → upload it to YouTube as-is. If the take is under 3:00
+   no edit is needed.
+
+Other easy options: **Loom** (free; 5-minute limit, small watermark, gives a share link),
+**Clipchamp** (free in the browser — record, trim and auto-caption in one place), **PowerPoint**
+(Insert → Screen Recording, if Office is installed). **Phone screen recording** works (Android
+quick panel → Screen recorder; iPhone Control Centre → Screen Recording) but the app is
+desktop-first, so a phone take is portrait with small text — last resort only.
 
 ## Before you press record (2 minutes)
 
