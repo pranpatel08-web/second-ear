@@ -3,10 +3,11 @@
 Record 1080p, browser at ~1440 px wide, dark UI visible. Record the live AWS Amplify URL.
 Keep the live call/demo on screen from the first seconds.
 
-**Engine state (29 Dec):** Bedrock is still quota-blocked on the AWS account (under verification), so
-the live app currently shows the pill `Hybrid: rules + fallback AI (…)`. If verification completes
-before recording, the pill reads `Hybrid: rules + Bedrock (us.amazon.nova-lite-v1:0)` again.
-Check the pill on the live URL the day you record, and say only what the screen shows.
+**Engine state (31 Dec):** Bedrock is still quota-blocked on the AWS account (under verification), so
+the live app currently shows the pill `Hybrid: rules + fallback AI (gemini-3.5-flash-lite)`. If
+verification completes before recording, the pill reads `Hybrid: rules + Bedrock
+(us.amazon.nova-lite-v1:0)` again. Check the pill on the live URL the day you record, and say only
+what the screen shows. Recording, editing and upload steps: `docs/VIDEO_RECORDING_GUIDE.md`.
 
 ---
 
@@ -21,7 +22,7 @@ Check the pill on the live URL the day you record, and say only what the screen 
 
 ## [0:20 – 0:55] Live demo 1 — catching a pediatric dosage + frequency error
 
-Click **ENC-PED-001**. (The audit auto-runs: the deterministic engine + Amazon Bedrock.)
+Click **ENC-PED-001**. (The audit auto-runs: deterministic rules + the AI semantic layer — the header pill names the model that answered.)
 
 > "Let's run the pediatric discharge scenario. Turn 3: the clinician says **15 mg twice a day**.
 > Look at the interpreter's rendering: **50 mg una vez al día**.
@@ -59,17 +60,19 @@ Open **Paste custom transcript**, show the two-line `EN:` / `ES:` format (pre-fi
 dose, click **Run custom QA audit** → new scorecard + receipt.
 
 > "It isn't limited to presets — paste your own bilingual transcript, two lines per turn, and
-> Second Ear runs the same pipeline: deterministic guardrails first, Amazon Bedrock semantic
-> alignment second."
+> Second Ear runs the same pipeline: deterministic guardrails first, the semantic AI layer
+> second."
 
 ## [2:20 – 2:45] Architecture + close
 
 Show the architecture slide (or the page header pills).
 
 > "Under the hood: Next.js on **AWS Amplify Gen 3** with the **aws-amplify skill from the Agent
-> Toolkit for AWS**; **Amazon Bedrock — Nova Lite** at temperature zero does the semantic
-> alignment through Amplify's Bedrock integration — no keys in the app; and an Amplify backend
-> Postgres ledger keeps only de-identified audit metadata — never transcript text.
+> Toolkit for AWS**; the semantic layer runs through Amplify's **Bedrock** integration — Amazon
+> Nova Lite at temperature zero, no keys in the app. The pill in the header shows which AI
+> answered: today the fallback model while our new AWS account's Bedrock quota is being verified,
+> and Bedrock is tried first on every audit. An Amplify backend Postgres ledger keeps only
+> de-identified audit metadata — never transcript text.
 > Everything runs on the Amplify free tier — about two hundredths of a cent per audit.
 > Second Ear: it catches the mistakes a summary misses. Try it at the link below."
 
