@@ -164,3 +164,26 @@ Built for the AWS Amplify Your Ideas hackathon · #social-good · https://builde
 - [ ] Say only what the screen shows about the engine pill
 - [ ] Audio clear; no copyrighted music
 - [ ] Uploaded Public on YouTube
+
+## After upload — verify before you submit (5 minutes)
+
+1. **Open the YouTube link in a private/incognito window** (not signed in). If the video plays, it
+   is public. Under the player check the length is **under 3:00**; in YouTube Studio make sure the
+   video is NOT marked "Made for kids".
+2. **Play the whole video once with sound** and tick this list:
+   - [ ] First seconds show the live app with the 45 score — no logo intro
+   - [ ] Four preset scores seen: 45 → 60 → 100 → 100
+   - [ ] After Verify integrity: the green "✓ VERIFIED (exit 0)" appears on screen
+   - [ ] After Simulate tamper: the red "✕ FAIL INTEGRITY (exit 1)" appears on screen
+   - [ ] Custom transcript run shows a new scorecard
+   - [ ] The engine pill text matches what you said (fallback AI or Bedrock)
+   - [ ] Audio is clear to the end; no silent stretch; no loud background noise
+   - [ ] Nothing private on screen: no other tabs with email or keys, no notifications, no API key
+   - [ ] Readable on a phone — the 45 / 60 / 100 / 100 numbers still legible
+3. **Check the file** (in Explorer, before upload): right-click the video file → Properties →
+   Details → **Length** under 3:00; **Frame width × height** 1920 × 1080.
+4. **Found a mistake?** Record/export again and upload the new file (delete the bad one). Title,
+   description and visibility can be edited any time without re-uploading.
+5. **Let me double-check it:** send me the YouTube link and the local file path (for example
+   `C:\Users\admin\Videos\Captures\…mp4`). I can read the duration, resolution and audio track,
+   and pull frames at chosen timestamps to confirm what is actually on screen.
